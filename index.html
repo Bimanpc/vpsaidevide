@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>AI LLM HTML+CSS IDE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #0f1220;
+    --panel: #151935;
+    --border: #2a2f4f;
+    --text: #e6e9ff;
+    --muted: #a9b2da;
+    --accent: #6fe3ff;
+    --accent2: #b27cff;
+    --btn: #1f2447;
+    --danger: #ff6262;
+    --good: #3bd17e;
+    --warn: #ffd56a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
+  }
+  * { box-sizing: border-box }
+  html, body { height: 100% }
+  body {
+    margin: 0;
+    background: linear-gradient(180deg, #0f1220 0, #0b0e19 100%);
+    color: var(--text);
+    font-family: var(--sans);
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #121633 0, #0f1328 100%);
+    position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: 0.2px; color: var(--accent) }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, select, input[type="number"], input[type="text"] {
+    background: var(--btn); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  }
+  button { cursor: pointer }
+  button.primary { background: #24306a; border-color: #34428d }
+  button.good { background: #1e4933; border-color: #2b6a49 }
+  button.warn { background: #4a3b1a; border-color: #6a562b }
+  button.danger { background: #4a1f26; border-color: #6a2b37 }
+  button:disabled { opacity: 0.6; cursor: not-allowed }
+  .layout {
+    display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px;
+    padding: 10px; height: calc(100% - 60px);
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .panel header {
+    background: transparent; border-bottom: 1px solid var(--border);
+    padding: 8px 12px; position: relative;
+  }
+  .panel header h2 { margin: 0; font-size: 14px; color: var(--muted) }
+  .panel .content { padding: 8px; flex: 1; min-height: 0; display: flex; gap: 8px; }
+  .editor {
+    flex: 1; display: flex; flex-direction: column; min-width: 0;
+  }
+  textarea {
+    flex: 1; width: 100%; resize: none; border: none; outline: none;
+    background: #0c1026; color: #e6e9ff; font-family: var(--mono); font-size: 13px;
+    border-radius: 8px; padding: 12px; line-height: 1.4; tab-size: 2;
+  }
+  .subtoolbar { display: flex; gap: 8px; padding: 6px 0 }
+  iframe.preview {
+    width: 100%; height: 100%; border: none; background: #fff; border-radius: 10px;
+  }
+  .ai {
+    display: grid; grid-template-columns: 1fr; gap: 8px; padding: 8px;
+  }
+  .ai-row { display: grid; grid-template-columns: 1fr 140px 110px 110px; gap: 8px }
+  .ai-output {
+    background: #0c1026; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; white-space: pre-wrap; font-family: var(--mono); color: #cfe8ff;
+    min-height: 90px;
+  }
+  .status { font-size: 12px; color: var(--muted); padding: 6px 12px }
+  .split {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%;
+  }
+  .badge { font-size: 11px; color: var(--muted) }
+  .kbd {
+    font-family: var(--mono); font-size: 12px; background: #1c2249; padding: 2px 6px; border-radius: 6px; border: 1px solid #2a357a;
+  }
+  .footer { padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); }
+  .link { color: var(--accent2); text-decoration: none }
+  .row { display: flex; align-items: center; gap: 8px }
+  .hidden { display: none !important }
+</style>
+</head>
+<body>
+  <header>
+    <h1>AI LLM HTML+CSS IDE</h1>
+    <div class="toolbar">
+      <button id="btn-new" title="Clear editors">New</button>
+      <button id="btn-open">Open .html</button>
+      <button id="btn-save" class="primary">Save .html</button>
+      <button id="btn-export" class="good" title="Export zipped single file content">Export (HTML+CSS inline)</button>
+      <button id="btn-minify" class="warn">Minify</button>
+      <button id="btn-format">Format</button>
+      <span class="badge">Autosave: <span id="autosave-status">off</span></span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="panel" id="left">
+      <header>
+        <h2>Editors</h2>
+      </header>
+      <div class="content">
+        <div class="editor">
+          <div class="subtoolbar">
+            <button id="btn-html-snippets">HTML snippets</button>
+            <button id="btn-html-wrap">Wrap in base template</button>
+            <span class="badge">Focus HTML: <span class="kbd">Ctrl+1</span></span>
+          </div>
+          <textarea id="html" spellcheck="false" placeholder="Write HTML here..."></textarea>
+        </div>
+        <div class="editor">
+          <div class="subtoolbar">
+            <button id="btn-css-snippets">CSS snippets</button>
+            <button id="btn-css-reset">Insert CSS reset</button>
+            <span class="badge">Focus CSS: <span class="kbd">Ctrl+2</span></span>
+          </div>
+          <textarea id="css" spellcheck="false" placeholder="Write CSS here..."></textarea>
+        </div>
+      </div>
+      <div class="footer">
+        <div class="row">
+          <span class="badge">Preview updates on change • Run: <span class="kbd">Ctrl+R</span></span>
+        </div>
+        <div class="row">
+          <label class="badge">Theme:</label>
+          <select id="theme">
+            <option value="dark" selected>Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="right">
+      <header>
+        <h2>Live preview</h2>
+      </header>
+      <div class="content">
+        <iframe class="preview" id="preview"></iframe>
+      </div>
+      <div class="footer">
+        <div class="row">
+          <span class="badge">Errors shown in DevTools console</span>
+        </div>
+        <div class="row">
+          <button id="btn-run" class="primary">Refresh preview</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin: 10px;">
+    <header>
+      <h2>AI assist</h2>
+    </header>
+    <div class="ai">
+      <div class="ai-row">
+        <input id="ai-prompt" type="text" placeholder="Ask: 'Improve layout', 'Explain grid', 'Fix HTML errors', 'Generate button styles'..." />
+        <select id="ai-mode" title="Context mode">
+          <option value="auto" selected>Auto (HTML+CSS)</option>
+          <option value="html">HTML only</option>
+          <option value="css">CSS only</option>
+          <option value="system">System prompt</option>
+        </select>
+        <select id="ai-model">
+          <option>gpt-4o-mini</option>
+          <option>gpt-4o</option>
+          <option>claude-3-5-sonnet</option>
+          <option>local-llama</option>
+        </select>
+        <input id="ai-temp" type="number" min="0" max="1" step="0.1" value="0.2" title="Temperature" />
+      </div>
+      <div class="split">
+        <div class="row">
+          <button id="ai-explain">Explain selection</button>
+          <button id="ai-fix" class="good">Fix issues</button>
+          <button id="ai-suggest-css">Suggest CSS</button>
+          <button id="ai-generate" class="primary">Generate component</button>
+        </div>
+        <div class="row" style="justify-content:flex-end">
+          <button id="ai-apply" class="primary">Apply to editors</button>
+          <button id="ai-copy">Copy output</button>
+          <button id="ai-clear" class="danger">Clear</button>
+        </div>
+      </div>
+      <div id="ai-output" class="ai-output" aria-live="polite"></div>
+      <div id="ai-status" class="status">Ready.</div>
+    </div>
+  </div>
+
+<script>
+/* === State === */
+const els = {
+  html: document.getElementById('html'),
+  css: document.getElementById('css'),
+  preview: document.getElementById('preview'),
+  run: document.getElementById('btn-run'),
+  newBtn: document.getElementById('btn-new'),
+  openBtn: document.getElementById('btn-open'),
+  saveBtn: document.getElementById('btn-save'),
+  exportBtn: document.getElementById('btn-export'),
+  minifyBtn: document.getElementById('btn-minify'),
+  formatBtn: document.getElementById('btn-format'),
+  theme: document.getElementById('theme'),
+  autosaveStatus: document.getElementById('autosave-status'),
+  htmlSnippets: document.getElementById('btn-html-snippets'),
+  cssSnippets: document.getElementById('btn-css-snippets'),
+  cssReset: document.getElementById('btn-css-reset'),
+  htmlWrap: document.getElementById('btn-html-wrap'),
+  ai: {
+    prompt: document.getElementById('ai-prompt'),
+    mode: document.getElementById('ai-mode'),
+    model: document.getElementById('ai-model'),
+    temp: document.getElementById('ai-temp'),
+    explain: document.getElementById('ai-explain'),
+    fix: document.getElementById('ai-fix'),
+    suggestCSS: document.getElementById('ai-suggest-css'),
+    generate: document.getElementById('ai-generate'),
+    apply: document.getElementById('ai-apply'),
+    copy: document.getElementById('ai-copy'),
+    clear: document.getElementById('ai-clear'),
+    output: document.getElementById('ai-output'),
+    status: document.getElementById('ai-status')
+  }
+};
+
+let autosave = true;
+let lastAI = "";
+
+/* === Helpers === */
+function buildPreviewDoc(html, css) {
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>${css || ""}</style>
+</head>
+<body>
+${html || ""}
+</body>
+</html>`;
+}
+
+function refreshPreview() {
+  const doc = buildPreviewDoc(els.html.value, els.css.value);
+  const iframe = els.preview;
+  const blob = new Blob([doc], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  iframe.src = url;
+  // revoke after load to avoid navigation race
+  iframe.onload = () => setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+
+function setStatus(text) {
+  els.ai.status.textContent = text;
+}
+
+function download(filename, content, mime = 'text/html') {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 500);
+}
+
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsText(file);
+  });
+}
+
+function formatHTML(raw) {
+  return raw
+    .replace(/>\s+</g, '><') // collapse inter-tag whitespace
+    .replace(/></g, '>\n<')  // newline between tags
+    .replace(/\n{2,}/g, '\n'); // remove extra newlines
+}
+
+function formatCSS(raw) {
+  return raw
+    .replace(/\s*{\s*/g, ' {\n  ')
+    .replace(/;\s*/g, ';\n  ')
+    .replace(/\s*}\s*/g, '\n}\n')
+    .replace(/\n{2,}/g, '\n');
+}
+
+function minifyHTML(raw) { return raw.replace(/\n+/g, '').replace(/\s{2,}/g, ' '); }
+function minifyCSS(raw) {
+  return raw
+    .replace(/\/\*[\s\S]*?\*\//g, '') // strip comments
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s*{\s*/g, '{')
+    .replace(/;\s*/g, ';')
+    .replace(/\s*}\s*/g, '}')
+    .trim();
+}
+
+function insertAtCursor(textarea, str) {
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  const value = textarea.value;
+  textarea.value = value.slice(0, start) + str + value.slice(end);
+  textarea.focus();
+  textarea.selectionStart = textarea.selectionEnd = start + str.length;
+}
+
+/* === Autosave === */
+function loadAutosave() {
+  try {
+    const data = JSON.parse(localStorage.getItem('ai_html_css_ide') || '{}');
+    if (data.html) els.html.value = data.html;
+    if (data.css) els.css.value = data.css;
+    if (data.theme) els.theme.value = data.theme;
+  } catch {}
+}
+function tickAutosave() {
+  if (!autosave) return;
+  const data = { html: els.html.value, css: els.css.value, theme: els.theme.value };
+  localStorage.setItem('ai_html_css_ide', JSON.stringify(data));
+  document.getElementById('autosave-status').textContent = 'on';
+}
+
+/* === AI Backend Contract ===
+POST /api/llm
+Content-Type: application/json
+
+{
+  "model": "gpt-4o-mini",
+  "temperature": 0.2,
+  "system": "You are a helpful HTML/CSS coding assistant...",
+  "messages": [
+    { "role": "user", "content": "Improve layout..." },
+    { "role": "user", "content": "Context:\n<HTML>...</HTML>\n<CSS>...</CSS>" }
+  ]
+}
+
+Response:
+{ "ok": true, "output": "..." }  // plain text suggestions or code
+or
+{ "ok": false, "error": "message" }
+*/
+async function aiRequest(prompt, mode = 'auto') {
+  const system = "You are a precise, concise HTML/CSS assistant. Return only useful code or bullet points. Avoid redundant text.";
+  const context = buildContext(mode);
+  const payload = {
+    model: els.ai.model.value,
+    temperature: Number(els.ai.temp.value || 0.2),
+    system,
+    messages: [
+      { role: 'user', content: prompt },
+      { role: 'user', content: "Context:\n" + context }
+    ]
+  };
+  setStatus('Thinking...');
+  try {
+    const res = await fetch('/api/llm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'AI error');
+    lastAI = data.output || '';
+    els.ai.output.textContent = lastAI;
+    setStatus('Done.');
+  } catch (err) {
+    setStatus('Error: ' + err.message);
+  }
+}
+
+function buildContext(mode) {
+  const html = els.html.value;
+  const css = els.css.value;
+  const selHTML = getSelectionFrom(els.html);
+  const selCSS = getSelectionFrom(els.css);
+  switch (mode) {
+    case 'html': return selHTML || html;
+    case 'css': return selCSS || css;
+    case 'system': return '';
+    default:
+      return [
+        'HTML:\n' + (selHTML || html).slice(0, 10000),
+        'CSS:\n' + (selCSS || css).slice(0, 10000)
+      ].join('\n\n');
+  }
+}
+
+function getSelectionFrom(textarea) {
+  const { selectionStart: s, selectionEnd: e, value } = textarea;
+  if (s === e) return '';
+  return value.slice(s, e);
+}
+
+function applyAIToEditors() {
+  if (!lastAI) return;
+  // Simple heuristics: if output contains <style>, split; else try to place intelligently.
+  const out = lastAI;
+  let htmlAdd = '', cssAdd = '';
+  if (out.includes('<style')) {
+    htmlAdd = out;
+  } else if (out.includes('{') && out.includes('}')) {
+    cssAdd = out;
+  } else if (out.includes('<')) {
+    htmlAdd = out;
+  } else {
+    // fallback: comment insert
+    htmlAdd = `<!-- AI notes -->\n${out}\n`;
+  }
+  if (htmlAdd) insertAtCursor(els.html, '\n' + htmlAdd + '\n');
+  if (cssAdd) insertAtCursor(els.css, '\n' + cssAdd + '\n');
+  refreshPreview();
+}
+
+/* === Events === */
+els.run.addEventListener('click', refreshPreview);
+['input', 'change'].forEach(ev => {
+  els.html.addEventListener(ev, () => { tickAutosave(); refreshPreview(); });
+  els.css.addEventListener(ev, () => { tickAutosave(); refreshPreview(); });
+});
+els.theme.addEventListener('change', () => {
+  const light = els.theme.value === 'light';
+  document.documentElement.style.setProperty('--bg', light ? '#f5f7ff' : '#0f1220');
+  document.documentElement.style.setProperty('--panel', light ? '#ffffff' : '#151935');
+  document.documentElement.style.setProperty('--border', light ? '#dbe1f5' : '#2a2f4f');
+  document.documentElement.style.setProperty('--text', light ? '#1b2136' : '#e6e9ff');
+  document.documentElement.style.setProperty('--muted', light ? '#5b6a99' : '#a9b2da');
+  refreshPreview();
+  tickAutosave();
+});
+
+/* File ops */
+els.newBtn.addEventListener('click', () => {
+  if (!confirm('Clear editors?')) return;
+  els.html.value = '';
+  els.css.value = '';
+  refreshPreview();
+  tickAutosave();
+});
+
+els.openBtn.addEventListener('click', async () => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.html,.htm,.txt';
+  inp.onchange = async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    const text = await readFileAsText(file);
+    // Naive split: extract <style> content to CSS, rest to HTML
+    const styleMatch = text.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+    if (styleMatch) {
+      els.css.value = styleMatch[1].trim();
+      els.html.value = text.replace(styleMatch[0], '').trim();
+    } else {
+      els.html.value = text;
+    }
+    refreshPreview(); tickAutosave();
+  };
+  inp.click();
+});
+
+els.saveBtn.addEventListener('click', () => {
+  const doc = buildPreviewDoc(els.html.value, els.css.value);
+  download('index.html', doc);
+});
+
+els.exportBtn.addEventListener('click', () => {
+  // Inline CSS already; same as save but ensures minimal wrapping
+  const doc = buildPreviewDoc(els.html.value, els.css.value);
+  download('export.html', doc);
+});
+
+els.minifyBtn.addEventListener('click', () => {
+  els.html.value = minifyHTML(els.html.value);
+  els.css.value = minifyCSS(els.css.value);
+  refreshPreview(); tickAutosave();
+});
+
+els.formatBtn.addEventListener('click', () => {
+  els.html.value = formatHTML(els.html.value);
+  els.css.value = formatCSS(els.css.value);
+  refreshPreview(); tickAutosave();
+});
+
+/* Snippets */
+els.htmlSnippets.addEventListener('click', () => {
+  const snippet = `
+<section class="container">
+  <h1>Hello Monemvasia</h1>
+  <p>Start building your UI. Add components below.</p>
+  <button class="btn">Click me</button>
+</section>
+`.trim();
+  insertAtCursor(els.html, '\n' + snippet + '\n');
+  refreshPreview();
+});
+els.htmlWrap.addEventListener('click', () => {
+  const base = `
+<header class="site-header">
+  <nav class="nav">
+    <a href="#" class="brand">My App</a>
+    <a href="#">Docs</a>
+    <a href="#">About</a>
+  </nav>
+</header>
+<main class="site-main">
+  <!-- Your content -->
+  ${els.html.value || '<section class="container"><h1>Hello</h1></section>'}
+</main>
+<footer class="site-footer">
+  <small>© ${new Date().getFullYear()} — Built with ❤️</small>
+</footer>
+`.trim();
+  els.html.value = base;
+  refreshPreview(); tickAutosave();
+});
+
+els.cssSnippets.addEventListener('click', () => {
+  const snippet = `
+.container { max-width: 900px; margin: 0 auto; padding: 24px }
+.btn {
+  display: inline-block;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #24306a; color: #fff; border: none;
+  box-shadow: 0 4px 12px rgba(36,48,106,0.25);
+}
+.btn:hover { filter: brightness(1.1) }
+`.trim();
+  insertAtCursor(els.css, '\n' + snippet + '\n');
+  refreshPreview();
+});
+els.cssReset.addEventListener('click', () => {
+  const reset = `
+* { box-sizing: border-box }
+html, body { height: 100% }
+body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif }
+img, svg, video { display: block; max-width: 100%; height: auto }
+a { color: inherit; text-decoration: none }
+button { font: inherit }
+`.trim();
+  insertAtCursor(els.css, '\n' + reset + '\n');
+  refreshPreview();
+});
+
+/* AI actions */
+els.ai.explain.addEventListener('click', () => {
+  const sel = getSelectionFrom(els.html) || getSelectionFrom(els.css) || '';
+  const prompt = (sel ? 'Explain this code:\n' + sel : 'Explain the current layout and CSS choices.') + '\nKeep it concise.';
+  aiRequest(prompt, els.ai.mode.value);
+});
+els.ai.fix.addEventListener('click', () => {
+  const prompt = 'Find and fix HTML/CSS issues. Return corrected code blocks only.';
+  aiRequest(prompt, els.ai.mode.value);
+});
+els.ai.suggestCSS.addEventListener('click', () => {
+  const prompt = 'Suggest improved, accessible CSS styling. Use variables and modern layout. Return only CSS.';
+  aiRequest(prompt, 'css');
+});
+els.ai.generate.addEventListener('click', () => {
+  const user = els.ai.prompt.value.trim() || 'Generate a responsive card component with hover effects.';
+  const prompt = user + '\nReturn minimal, production-ready HTML and CSS.';
+  aiRequest(prompt, 'auto');
+});
+els.ai.apply.addEventListener('click', applyAIToEditors);
+els.ai.copy.addEventListener('click', () => {
+  if (!lastAI) return;
+  navigator.clipboard.writeText(lastAI);
+  setStatus('Copied.');
+});
+els.ai.clear.addEventListener('click', () => {
+  els.ai.output.textContent = '';
+  lastAI = '';
+  setStatus('Ready.');
+});
+
+/* Hotkeys */
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key.toLowerCase() === 'r') { e.preventDefault(); refreshPreview(); }
+  if (e.ctrlKey && e.key === '1') { e.preventDefault(); els.html.focus(); }
+  if (e.ctrlKey && e.key === '2') { e.preventDefault(); els.css.focus(); }
+});
+
+/* Init */
+loadAutosave();
+refreshPreview();
+tickAutosave();
+</script>
+</body>
+</html>
